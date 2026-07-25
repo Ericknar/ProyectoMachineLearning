@@ -1,0 +1,9 @@
+{
+  "window_size": 4,
+  "hidden_size": 8,
+  "epochs": 150,
+  "mae_lstm_seg_km": 46.490020751953125,
+  "mae_baseline_promedio_movil_seg_km": 52.37500038886151,
+  "mejora_vs_baseline_pct": 11.236237886806643,
+  "n_test_examples": 2
+}
