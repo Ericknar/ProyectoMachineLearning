@@ -45,7 +45,7 @@ CONFIG = {
     "batch_size": 4,
     "seed": 42,
     "run_name": None,   # ej. "loocv_intento1" -> si es None, se usa timestamp
-    "target_mode": "relative",  # "absolute" (ritmo directo) o "relative" (residual vs. el baseline)
+    "target_mode": "absolute",  # "absolute" (ritmo directo) o "relative" (residual vs. el baseline)
 }
 # =========================================================================
 

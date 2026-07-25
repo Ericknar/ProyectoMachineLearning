@@ -20,8 +20,12 @@ from torch.utils.data import Dataset
 PROCESSED_DIR = Path(__file__).resolve().parent.parent / "data" / "processed"
 
 # Variables de entrada (features) usadas en cada paso de la secuencia.
-# Se dejó fuera lo redundante detectado en la matriz de correlación
-# (calorías, n_vueltas, descenso, duración en segundos, ritmo en min/km).
+# NOTA: se probó reducir a un set de 10 variables no redundantes (según la
+# matriz de correlación), pero empíricamente dio PEOR resultado (MAE 37.35 y
+# R² -0.455, vs. MAE 34.02 y R² -0.153 con las 14 originales). Con un dataset
+# tan chico, la "redundancia" entre variables no necesariamente perjudica al
+# modelo -- puede reforzar la misma señal en vez de ser solo ruido. Por eso
+# se mantienen las 14 variables originales como versión oficial.
 FEATURE_COLUMNS = [
     "ritmo_medio_seg",
     "fc_media",
