@@ -30,7 +30,7 @@ from sklearn.metrics import r2_score
 from sklearn.preprocessing import StandardScaler
 from torch.utils.data import DataLoader
 
-from dataset import FEATURE_COLUMNS, TARGET_COLUMN, load_processed_dataset, make_sequences, RunningPaceDataset
+from dataset import load_processed_dataset, make_sequences, RunningPaceDataset
 from models import LSTMPaceModel
 
 # =========================================================================
@@ -45,6 +45,7 @@ CONFIG = {
     "batch_size": 4,
     "seed": 42,
     "run_name": None,   # ej. "loocv_intento1" -> si es None, se usa timestamp
+    "target_mode": "relative",  # "absolute" (ritmo directo) o "relative" (residual vs. el baseline)
 }
 # =========================================================================
 
@@ -92,17 +93,18 @@ def run(cfg: dict):
     print(f"Guardando resultados de esta corrida LOOCV en: {run_dir}\n")
 
     df = load_processed_dataset()
-    X, y = make_sequences(df, cfg["window"])
+    X, y, baseline = make_sequences(df, cfg["window"], target_mode=cfg["target_mode"])
     n_sequences, _, n_features = X.shape
-    target_idx = FEATURE_COLUMNS.index(TARGET_COLUMN)
 
-    print(f"Total de secuencias disponibles: {n_sequences} (una ronda por cada una)\n")
+    print(f"Total de secuencias disponibles: {n_sequences} (una ronda por cada una)")
+    print(f"Modo de predicción: {cfg['target_mode']}\n")
 
     rows = []
     for i in range(n_sequences):
         # ---- separar la ronda i como "examen", el resto para entrenar ----
         X_test_raw = X[i:i + 1]
         y_test = y[i:i + 1]
+        baseline_test = float(baseline[i])
         X_train_raw = np.delete(X, i, axis=0)
         y_train = np.delete(y, i, axis=0)
 
@@ -123,14 +125,18 @@ def run(cfg: dict):
         # ---- predecir la sesión dejada fuera ----
         model.eval()
         with torch.no_grad():
-            pred_lstm = model(torch.tensor(X_test, dtype=torch.float32)).item()
+            pred_raw_output = model(torch.tensor(X_test, dtype=torch.float32)).item()
 
-        # ---- baseline: promedio (en unidades reales) del ritmo de la ventana de entrada ----
-        col_scaled = X_test[0, :, target_idx]
-        col_raw = col_scaled * scaler.scale_[target_idx] + scaler.mean_[target_idx]
-        pred_baseline = float(col_raw.mean())
+        # ---- reconstruir la predicción ABSOLUTA (para poder comparar en las mismas unidades siempre) ----
+        if cfg["target_mode"] == "relative":
+            pred_lstm = pred_raw_output + baseline_test   # residual predicho + baseline = ritmo absoluto
+            real = baseline_test + float(y_test[0])        # baseline + residual real = ritmo absoluto real
+        else:
+            pred_lstm = pred_raw_output
+            real = float(y_test[0])
 
-        real = float(y_test[0])
+        pred_baseline = baseline_test
+
         rows.append({
             "ronda": i,
             "fecha_sesion_dejada_fuera": str(df["fecha"].iloc[i + cfg["window"]].date()),

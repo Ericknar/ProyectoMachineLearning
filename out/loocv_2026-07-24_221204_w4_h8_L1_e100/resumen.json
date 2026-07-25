@@ -1,0 +1,17 @@
+{
+  "window": 4,
+  "hidden": 8,
+  "layers": 1,
+  "epochs": 100,
+  "lr": 0.01,
+  "batch_size": 4,
+  "seed": 42,
+  "run_name": null,
+  "target_mode": "relative",
+  "n_rondas": 17,
+  "mae_lstm_seg_km": 37.32401130479925,
+  "mae_baseline_seg_km": 40.30882352941177,
+  "mejora_vs_baseline_pct": 7.404860681271479,
+  "r2_lstm": -0.5142507179107954,
+  "r2_baseline": -0.5833640267758895
+}

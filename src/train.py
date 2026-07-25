@@ -100,7 +100,7 @@ def run(cfg: dict):
     print(f"Guardando resultados de esta corrida en: {run_dir}\n")
     torch.manual_seed(cfg["seed"])
 
-    train_ds, val_ds, test_ds, scaler = build_train_val_test(
+    train_ds, val_ds, test_ds, scaler, _ = build_train_val_test(
         window_size=cfg["window"], val_sessions=cfg["val_sessions"], test_sessions=cfg["test_sessions"]
     )
     train_loader = DataLoader(train_ds, batch_size=cfg["batch_size"], shuffle=True)

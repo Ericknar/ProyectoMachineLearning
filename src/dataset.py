@@ -52,20 +52,36 @@ def load_processed_dataset() -> pd.DataFrame:
     return df
 
 
-def make_sequences(df: pd.DataFrame, window_size: int):
+def make_sequences(df: pd.DataFrame, window_size: int, target_mode: str = "absolute"):
     """
-    Genera ejemplos (X, y) con ventana deslizante:
-      X = features de las 'window_size' sesiones anteriores
-      y = ritmo medio (seg/km) de la sesión siguiente
+    Genera ejemplos (X, y, baseline) con ventana deslizante:
+      X        = features de las 'window_size' sesiones anteriores
+      baseline = promedio del ritmo (seg/km) de esas mismas sesiones
+                 (esto ES la predicción del baseline de promedio móvil)
+      y        depende de target_mode:
+        - "absolute": y = ritmo medio (seg/km) real de la sesión siguiente
+        - "relative": y = ritmo real - baseline
+                      (el "residual" que el modelo debe aprender a corregir
+                      sobre la predicción ingenua del promedio móvil)
     """
-    features = df[FEATURE_COLUMNS].values.astype(np.float32)
-    target = df[TARGET_COLUMN].values.astype(np.float32)
+    if target_mode not in ("absolute", "relative"):
+        raise ValueError("target_mode debe ser 'absolute' o 'relative'")
 
-    X, y = [], []
+    features = df[FEATURE_COLUMNS].values.astype(np.float32)
+    target_raw = df[TARGET_COLUMN].values.astype(np.float32)
+    target_idx_in_features = FEATURE_COLUMNS.index(TARGET_COLUMN)
+
+    X, y, baseline = [], [], []
     for i in range(len(df) - window_size):
-        X.append(features[i: i + window_size])
-        y.append(target[i + window_size])
-    return np.array(X), np.array(y)
+        window = features[i: i + window_size]
+        base = float(window[:, target_idx_in_features].mean())
+        real_next = target_raw[i + window_size]
+
+        X.append(window)
+        baseline.append(base)
+        y.append(real_next - base if target_mode == "relative" else real_next)
+
+    return np.array(X), np.array(y), np.array(baseline)
 
 
 class RunningPaceDataset(Dataset):
@@ -82,14 +98,17 @@ class RunningPaceDataset(Dataset):
         return self.X[idx], self.y[idx]
 
 
-def build_train_val_test(window_size: int = 4, val_sessions: int = 3, test_sessions: int = 3):
+def build_train_val_test(window_size: int = 4, val_sessions: int = 3, test_sessions: int = 3,
+                          target_mode: str = "absolute"):
     """
     Divide por SESIONES COMPLETAS (no por secuencias mezcladas al azar),
     para no filtrar información del futuro hacia el pasado.
-    Devuelve datasets ya normalizados y el scaler ajustado solo con train.
+    Devuelve datasets ya normalizados, el scaler ajustado solo con train,
+    y el array de baseline (promedio móvil) por ejemplo, para poder
+    reconstruir la predicción absoluta si target_mode="relative".
     """
     df = load_processed_dataset()
-    X, y = make_sequences(df, window_size)
+    X, y, baseline = make_sequences(df, window_size, target_mode=target_mode)
 
     n = len(X)
     n_test = test_sessions
@@ -104,6 +123,7 @@ def build_train_val_test(window_size: int = 4, val_sessions: int = 3, test_sessi
     X_train, y_train = X[:n_train], y[:n_train]
     X_val, y_val = X[n_train:n_train + n_val], y[n_train:n_train + n_val]
     X_test, y_test = X[n_train + n_val:], y[n_train + n_val:]
+    baseline_test = baseline[n_train + n_val:]
 
     # Normalización: se ajusta (fit) SOLO con train, para no filtrar info de val/test
     n_features = X_train.shape[-1]
@@ -118,4 +138,4 @@ def build_train_val_test(window_size: int = 4, val_sessions: int = 3, test_sessi
     val_ds = RunningPaceDataset(scale(X_val), y_val) if n_val > 0 else None
     test_ds = RunningPaceDataset(scale(X_test), y_test) if n_test > 0 else None
 
-    return train_ds, val_ds, test_ds, scaler
+    return train_ds, val_ds, test_ds, scaler, baseline_test
